@@ -413,6 +413,16 @@ app.get("/api/authors/:id", async (req, res) => {
   return res.status(200).json(author);
 });
 
+app.post("/api/authors", async (req, res) => {
+  const { name, born } = req.body ?? {};
+  const author = await Author.create({ name, born });
+
+  return res
+    .location(`/api/authors/${author.id}`)
+    .status(201)
+    .json(author);
+});
+
 // Unknown API routes
 app.use("/api", (req, res) => {
   return res.status(404).json({
@@ -431,7 +441,22 @@ app.use((err, req, res, next) => {
       error: "Invalid JSON body"
     });
   }
+  if (err instanceof mongoose.Error.ValidationError) {
+    const details = Object.values(err.errors).map((fieldError) => fieldError.message);
+    return res.status(400).json({ error: "Validation failed", details });
+  }
 
+  if (err instanceof mongoose.Error.CastError) {
+    return res.status(400).json({ error: `Invalid value for ${err.path}` });
+  }
+
+  if (err.code === 11000) {
+    const message = err.keyPattern?.name
+      ? "An author with this name already exists"
+      : "A book with this title and author already exists";
+
+    return res.status(409).json({ error: message });
+  }
   console.error(err);
 
   return res.status(500).json({
