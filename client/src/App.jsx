@@ -16,6 +16,7 @@ const emptyForm = {
   author: "",
   year: "",
   genre: "fiction",
+  tags: "",
 };
 
 function App() {
@@ -116,6 +117,7 @@ function App() {
       author: form.author.trim(),
       year: Number(form.year),
       genre: form.genre,
+      tags: form.tags.split(",").map((tag) => tag.trim()).filter(Boolean),
     };
 
     setSubmitting(true);
@@ -155,6 +157,7 @@ function App() {
       author: book.author?.id ?? "",
       year: String(book.year),
       genre: book.genre,
+      tags: (book.tags ?? []).join(", "),
     });
 
     window.scrollTo({ top: 0, behavior: "smooth" });
@@ -318,6 +321,15 @@ function App() {
             <option value="other">Other</option>
           </select>
 
+          <input
+            type="text"
+            name="tags"
+            aria-label="Tags"
+            placeholder="Tags, comma-separated"
+            value={form.tags}
+            onChange={handleFormChange}
+          />
+
           <button type="submit" disabled={submitting}>
             {submitting ? "Saving..." : editingId !== null ? "Save Changes" : "Add Book"}
           </button>
@@ -414,6 +426,10 @@ function App() {
               <p className="details">
                 Rating: {book.rating ?? "Not rated"}
               </p>
+
+              {book.tags?.length > 0 && (
+                <p className="details">Tags: {book.tags.join(", ")}</p>
+              )}
 
               <select
                 aria-label={`Rate ${book.title}`}
