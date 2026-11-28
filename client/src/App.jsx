@@ -9,6 +9,7 @@ import {
   deleteBook,
 } from "./api/books";
 import "./App.css";
+import { getAuthors } from "./api/authors.js";
 
 const emptyForm = {
   title: "",
@@ -33,6 +34,8 @@ function App() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+
+  const [authors, setAuthors] = useState([]);
 
   async function loadStats() {
     try {
@@ -79,6 +82,20 @@ function App() {
 
   useEffect(() => {
     loadStats();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    getAuthors(controller.signal)
+      .then(setAuthors)
+      .catch((err) => {
+        if (err.name !== "AbortError") {
+          setError(err.message);
+        }
+      });
+
+    return () => controller.abort();
   }, []);
 
   function handleFormChange(e) {
@@ -135,7 +152,7 @@ function App() {
     setEditingId(book.id);
     setForm({
       title: book.title,
-      author: book.author,
+      author: book.author?.id ?? "",
       year: String(book.year),
       genre: book.genre,
     });
@@ -262,13 +279,20 @@ function App() {
             required
           />
 
-          <input
+          <select
+            aria-label="Author"
             name="author"
-            placeholder="Author"
             value={form.author}
             onChange={handleFormChange}
             required
-          />
+          >
+            <option value="">Select an author</option>
+            {authors.map((author) => (
+              <option key={author.id} value={author.id}>
+                {author.name}
+              </option>
+            ))}
+          </select>
 
           <input
             name="year"
