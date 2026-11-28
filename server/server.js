@@ -255,10 +255,37 @@ app.delete("/api/books/:id", async (req, res) => {
 });
 
 // GET /api/stats
-app.get("/api/stats", asyncHandler(async (req, res) => {
-  const stats = await getStats();
-  return res.status(200).json(stats);
-}));
+app.get("/api/stats", async (req, res) => {
+  const books = await Book.find().select("genre read rating");
+
+  let read = 0;
+  let ratingSum = 0;
+  let ratedCount = 0;
+  const byGenre = {};
+
+  for (const book of books) {
+    if (book.read) {
+      read += 1;
+    }
+
+    if (typeof book.rating === "number") {
+      ratingSum += book.rating;
+      ratedCount += 1;
+    }
+
+    byGenre[book.genre] = (byGenre[book.genre] ?? 0) + 1;
+  }
+
+  const total = books.length;
+
+  return res.status(200).json({
+    total,
+    read,
+    unread: total - read,
+    averageRating: ratedCount === 0 ? null : ratingSum / ratedCount,
+    byGenre,
+  });
+});
 
 // Deliberate async error test
 app.get("/api/crash", asyncHandler(async (req, res) => {
