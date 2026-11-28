@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import AuthorManager from "./components/AuthorManager.jsx";
 import {
   getBooks,
   getStats,
@@ -156,6 +157,25 @@ function App() {
     setEditingBook(null);
     setForm(emptyForm);
   }
+  function handleAuthorAdded(author) {
+  setAuthors((previous) =>
+    [...previous, author].sort((first, second) =>
+      first.name.localeCompare(second.name)
+    )
+  );
+}
+
+function handleAuthorDeleted(id) {
+  setAuthors((previous) => previous.filter((author) => author.id !== id));
+
+  if (filterAuthor === id) {
+    changeFilter(setFilterAuthor, "");
+  }
+
+  setForm((previous) =>
+    previous.author === id ? { ...previous, author: "" } : previous
+  );
+}
 
   async function refreshData() {
     setListVersion((previous) => previous + 1);
@@ -349,6 +369,11 @@ function App() {
           )}
         </form>
       </section>
+      <AuthorManager
+        authors={authors}
+        onAdd={handleAuthorAdded}
+        onDelete={handleAuthorDeleted}
+      />
 
       <section className="library">
         <div className="section-heading">
