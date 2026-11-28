@@ -364,17 +364,7 @@ app.use("/api", (req, res) => {
   });
 });
 
-// Error handling middleware
-app.use((err, req, res, next) => {
-  if (res.headersSent) {
-    return next(err);
-  }
-
-  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
-    return res.status(400).json({
-      error: "Invalid JSON body"
-    });
-  }
+function sendDatabaseError(err, res) {
   if (err instanceof mongoose.Error.ValidationError) {
     const details = Object.values(err.errors).map((fieldError) => fieldError.message);
     return res.status(400).json({ error: "Validation failed", details });
@@ -391,6 +381,23 @@ app.use((err, req, res, next) => {
 
     return res.status(409).json({ error: message });
   }
+  return null;
+}
+
+// Error handling middleware
+app.use((err, req, res, next) => {
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  if (err instanceof SyntaxError && err.status === 400 && "body" in err) {
+    return res.status(400).json({
+      error: "Invalid JSON body"
+    });
+  }
+  const databaseResponse = sendDatabaseError(err, res);
+  if (databaseResponse) return databaseResponse;
+
   console.error(err);
 
   return res.status(500).json({
