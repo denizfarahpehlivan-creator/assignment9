@@ -392,6 +392,27 @@ app.get("/api/crash", asyncHandler(async (req, res) => {
   throw new Error("Deliberate async error test");
 }));
 
+app.get("/api/authors", async (req, res) => {
+  const authors = await Author.find().sort({ name: 1 });
+  return res.status(200).json(authors);
+});
+
+app.get("/api/authors/:id", async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid author ID" });
+  }
+
+  const author = await Author.findById(id);
+
+  if (!author) {
+    return res.status(404).json({ error: "Author not found" });
+  }
+
+  return res.status(200).json(author);
+});
+
 // Unknown API routes
 app.use("/api", (req, res) => {
   return res.status(404).json({
