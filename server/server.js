@@ -1,5 +1,5 @@
 import { validateBook } from "./validate.js";
-
+import mongoose from "mongoose";
 import {
   addBook,
   getAllBooks,
@@ -17,6 +17,9 @@ const app = express();
 
 const PORT = process.env.PORT || 3000;
 const CLIENT_ORIGIN = process.env.CLIENT_ORIGIN || "http://localhost:5173";
+
+const MONGODB_URI =
+  process.env.MONGODB_URI || "mongodb://127.0.0.1:27017/readinglist";
 
 // Middleware
 app.use(cors({
@@ -413,7 +416,17 @@ app.use((err, req, res, next) => {
   });
 });
 
-// Start server
-app.listen(PORT, () => {
-  console.log(`Server running at http://localhost:${PORT}`);
-});
+try {
+  await mongoose.connect(MONGODB_URI, {
+    serverSelectionTimeoutMS: 5000,
+  });
+
+  console.log("Connected to MongoDB");
+
+  app.listen(PORT, () => {
+    console.log(`Server running at http://localhost:${PORT}`);
+  });
+} catch (error) {
+  console.error(`Could not connect to MongoDB: ${error.message}`);
+  process.exit(1);
+}
