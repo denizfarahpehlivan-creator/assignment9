@@ -27,7 +27,8 @@ const MONGODB_URI =
 app.use(cors({
   origin: CLIENT_ORIGIN,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
-  allowedHeaders: ["Content-Type"]
+  allowedHeaders: ["Content-Type"],
+  exposedHeaders: ["X-Total-Count"]
 }));
 
 app.use(express.json());
@@ -45,179 +46,70 @@ app.get("/api/hello", (req, res) => {
 });
 
 // GET /api/books
-app.get("/api/books", asyncHandler(async (req, res) => {
+app.get("/api/books", async (req, res) => {
+  const query = req.query;
+
+  if (Object.values(query).some((value) => typeof value !== "string")) {
+    return res.status(400).json({ error: "Query parameters must be provided once" });
+  }
+
   const {
     genre,
     read,
+    author,
+    tag,
     q,
-    year,
-    minYear,
-    maxYear,
-    sort,
-    order = "asc"
-  } = req.query;
+    sort = "createdAt",
+    order = "asc",
+    limit = "10",
+    page = "1",
+  } = query;
 
-  const page = Number(req.query.page ?? 1);
-  const limit = Number(req.query.limit ?? 50);
-
-  const validGenres = [
-    "fiction",
-    "non-fiction",
-    "science",
-    "history",
-    "fantasy",
-    "other"
-  ];
+  const genres = ["fiction", "non-fiction", "science", "history", "fantasy", "other"];
+  const sortFields = ["title", "year", "rating", "createdAt"];
+  const pageSize = Number(limit);
+  const pageNumber = Number(page);
+  const offset = (pageNumber - 1) * pageSize;
 
   if (
-    genre !== undefined &&
-    (typeof genre !== "string" || !validGenres.includes(genre))
+    (genre !== undefined && !genres.includes(genre)) ||
+    (read !== undefined && !["true", "false"].includes(read)) ||
+    (author !== undefined && !mongoose.isObjectIdOrHexString(author)) ||
+    (tag !== undefined && (tag.trim().length < 1 || tag.trim().length > 20)) ||
+    !sortFields.includes(sort) ||
+    !["asc", "desc"].includes(order) ||
+    !/^\d+$/.test(limit) || pageSize < 1 || pageSize > 50 ||
+    !/^\d+$/.test(page) || pageNumber < 1 || !Number.isSafeInteger(offset)
   ) {
-    return res.status(400).json({ error: "Invalid genre" });
+    return res.status(400).json({ error: "Invalid book query parameter" });
   }
 
-  if (
-    read !== undefined &&
-    read !== "true" &&
-    read !== "false"
-  ) {
-    return res.status(400).json({
-      error: "Invalid read value. Use true or false."
-    });
+  const filter = {};
+
+  if (genre !== undefined) filter.genre = genre;
+  if (read !== undefined) filter.read = read === "true";
+  if (author !== undefined) filter.author = author;
+  if (tag !== undefined) filter.tags = tag.trim().toLowerCase();
+
+  if (q?.trim()) {
+    const text = q.trim();
+    const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.title = new RegExp(escaped, "i");
   }
 
-  if (q !== undefined && typeof q !== "string") {
-    return res.status(400).json({ error: "Invalid search query" });
-  }
+  const direction = order === "asc" ? 1 : -1;
 
-  if (
-    year !== undefined &&
-    (!/^\d{4}$/.test(year) || Number(year) <= 0)
-  ) {
-    return res.status(400).json({ error: "Invalid year" });
-  }
+  const [books, total] = await Promise.all([
+    Book.find(filter)
+      .sort({ [sort]: direction, _id: 1 })
+      .skip(offset)
+      .limit(pageSize)
+      .populate("author", "name"),
+    Book.countDocuments(filter),
+  ]);
 
-  if (
-    minYear !== undefined &&
-    (!/^\d{4}$/.test(minYear) || Number(minYear) <= 0)
-  ) {
-    return res.status(400).json({ error: "Invalid minYear" });
-  }
-
-  if (
-    maxYear !== undefined &&
-    (!/^\d{4}$/.test(maxYear) || Number(maxYear) <= 0)
-  ) {
-    return res.status(400).json({ error: "Invalid maxYear" });
-  }
-
-  if (
-    minYear !== undefined &&
-    maxYear !== undefined &&
-    Number(minYear) > Number(maxYear)
-  ) {
-    return res.status(400).json({
-      error: "minYear cannot be greater than maxYear."
-    });
-  }
-
-  if (!Number.isInteger(page) || page < 1) {
-    return res.status(400).json({
-      error: "Page must be a positive integer"
-    });
-  }
-
-  if (!Number.isInteger(limit) || limit < 1 || limit > 50) {
-    return res.status(400).json({
-      error: "Limit must be a positive integer"
-    });
-  }
-
-  const validSortFields = ["title", "author", "year", "rating"];
-
-  if (
-    sort !== undefined &&
-    (typeof sort !== "string" || !validSortFields.includes(sort))
-  ) {
-    return res.status(400).json({
-      error: "Invalid sort field. Use title, author, year or rating."
-    });
-  }
-
-  if (
-    typeof order !== "string" ||
-    !["asc", "desc"].includes(order)
-  ) {
-    return res.status(400).json({
-      error: "Invalid order. Use asc or desc."
-    });
-  }
-
-  let books = await getAllBooks();
-
-  if (genre !== undefined) {
-    books = books.filter((book) => book.genre === genre);
-  }
-
-  if (read !== undefined) {
-    books = books.filter((book) => book.read === (read === "true"));
-  }
-
-  if (q !== undefined && q.trim() !== "") {
-    const searchTerm = q.trim().toLowerCase();
-
-    books = books.filter((book) =>
-      book.title.toLowerCase().includes(searchTerm) ||
-      book.author.toLowerCase().includes(searchTerm)
-    );
-  }
-
-  if (year !== undefined) {
-    books = books.filter((book) => book.year === Number(year));
-  }
-
-  if (minYear !== undefined) {
-    books = books.filter((book) => book.year >= Number(minYear));
-  }
-
-  if (maxYear !== undefined) {
-    books = books.filter((book) => book.year <= Number(maxYear));
-  }
-
-  if (sort !== undefined) {
-    books.sort((a, b) => {
-      let comparison;
-
-      if (sort === "title") {
-        comparison = a.title.localeCompare(b.title);
-      } else if (sort === "author") {
-        comparison = a.author.localeCompare(b.author);
-      } else if (sort === "year") {
-        comparison = a.year - b.year;
-      } else {
-        if (a.rating === null && b.rating === null) return 0;
-        if (a.rating === null) return 1;
-        if (b.rating === null) return -1;
-        comparison = a.rating - b.rating;
-      }
-
-      return order === "desc" ? -comparison : comparison;
-    });
-  }
-
-  const totalBooks = books.length;
-  const totalPages = Math.ceil(totalBooks / limit);
-  const startIndex = (page - 1) * limit;
-  const paginatedBooks = books.slice(startIndex, startIndex + limit);
-
-  return res.status(200).json({
-    page,
-    limit,
-    totalBooks,
-    totalPages,
-    books: paginatedBooks
-  });
-}));
+  return res.set("X-Total-Count", String(total)).status(200).json(books);
+});
 
 // GET /api/books/:id
 app.get("/api/books/:id", async (req, res) => {
