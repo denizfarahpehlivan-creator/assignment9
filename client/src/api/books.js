@@ -1,58 +1,43 @@
-﻿const API_URL = import.meta.env.VITE_API_URL || "http://localhost:3000/api";
+﻿import { request } from "./request.js";
 
-async function request(path, options = {}) {
-  const headers = { ...options.headers };
+export async function getBooks(params, signal) {
+  const { data, headers } = await request(`/books?${params.toString()}`, { signal });
 
-  if (options.body !== undefined && options.body !== null) {
-    headers["Content-Type"] = "application/json";
-  }
+  return {
+    books: data,
+    total: Number(headers.get("X-Total-Count")),
+  };
+}
 
-  const response = await fetch(`${API_URL}${path}`, {
-    ...options,
-    headers,
-  });
-
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : null;
-
-  if (!response.ok) {
-    throw new Error(data?.error || `Request failed: ${response.status}`);
-  }
-
+export async function getStats() {
+  const { data } = await request("/stats");
   return data;
 }
 
-export function getBooks(params, signal) {
-  return request(`/books?${params.toString()}`, { signal });
-}
-
-export function getStats() {
-  return request("/stats");
-}
-
-export function createBook(book) {
-  return request("/books", {
+export async function createBook(book) {
+  const { data } = await request("/books", {
     method: "POST",
     body: JSON.stringify(book),
   });
+  return data;
 }
 
-export function updateBook(id, book) {
-  return request(`/books/${id}`, {
+export async function updateBook(id, book) {
+  const { data } = await request(`/books/${id}`, {
     method: "PUT",
     body: JSON.stringify(book),
   });
+  return data;
 }
 
-export function patchBook(id, changes) {
-  return request(`/books/${id}`, {
+export async function patchBook(id, changes) {
+  const { data } = await request(`/books/${id}`, {
     method: "PATCH",
     body: JSON.stringify(changes),
   });
+  return data;
 }
 
-export function deleteBook(id) {
-  return request(`/books/${id}`, {
-    method: "DELETE",
-  });
+export async function deleteBook(id) {
+  await request(`/books/${id}`, { method: "DELETE" });
 }

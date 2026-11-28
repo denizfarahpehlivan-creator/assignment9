@@ -385,7 +385,7 @@ function App() {
               </div>
 
               <h3>{book.title}</h3>
-              <p className="author">by {book.author}</p>
+              <p className="author">by {book.author?.name ?? "Unknown author"}</p>
               <p className="details">Published: {book.year}</p>
               <p className="details">
                 Rating: {book.rating ?? "Not rated"}
