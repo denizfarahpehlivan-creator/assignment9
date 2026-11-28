@@ -365,21 +365,21 @@ app.patch("/api/books/:id", asyncHandler(async (req, res) => {
   return res.status(200).json(result.value);
 }));
 // DELETE /api/books/:id
-app.delete("/api/books/:id", asyncHandler(async (req, res) => {
-  const id = Number(req.params.id);
+app.delete("/api/books/:id", async (req, res) => {
+  const { id } = req.params;
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
     return res.status(400).json({ error: "Invalid book ID" });
   }
 
-  const deleted = await deleteBook(id);
+  const result = await Book.deleteOne({ _id: id });
 
-  if (!deleted) {
+  if (result.deletedCount === 0) {
     return res.status(404).json({ error: "Book not found" });
   }
 
-  return res.status(204).send();
-}));
+  return res.status(204).end();
+});
 
 // GET /api/stats
 app.get("/api/stats", asyncHandler(async (req, res) => {
