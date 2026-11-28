@@ -237,26 +237,26 @@ app.get("/api/books/:id", async (req, res) => {
 });
 
 // POST /api/books
-app.post("/api/books", asyncHandler(async (req, res) => {
-  const result = validateBook(req.body);
+app.post("/api/books", async (req, res) => {
+  const { title, author, year, genre, read, rating, tags } = req.body ?? {};
+  const book = new Book({ title, author, year, genre, read, rating, tags });
 
-  if (result.error) {
-    return res.status(400).json({ error: result.error });
+  await book.validate();
+
+  const authorExists = await Author.exists({ _id: book.author });
+
+  if (!authorExists) {
+    return res.status(400).json({ error: "Author does not exist" });
   }
 
-  const newBook = await addBook(result.value);
-
-  if (!newBook) {
-    return res.status(409).json({
-      error: "A book with this title and author already exists."
-    });
-  }
+  await book.save();
+  await book.populate("author", "name");
 
   return res
-    .location(`/api/books/${newBook.id}`)
+    .location(`/api/books/${book.id}`)
     .status(201)
-    .json(newBook);
-}));
+    .json(book);
+});
 
 // PUT /api/books/:id
 app.put("/api/books/:id", asyncHandler(async (req, res) => {
