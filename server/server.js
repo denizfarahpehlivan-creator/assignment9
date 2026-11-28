@@ -1,5 +1,7 @@
 import { validateBook } from "./validate.js";
 import mongoose from "mongoose";
+import Author from "./models/Author.js";
+import Book from "./models/Book.js";
 import {
   addBook,
   getAllBooks,
@@ -423,10 +425,13 @@ try {
 
   console.log("Connected to MongoDB");
 
+  await Promise.all([Author.init(), Book.init()]);
+  console.log("MongoDB indexes are ready");
+
   app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
   });
 } catch (error) {
-  console.error(`Could not connect to MongoDB: ${error.message}`);
+  console.error(`Server startup failed: ${error.message}`);
   process.exit(1);
 }
