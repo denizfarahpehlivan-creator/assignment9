@@ -1,17 +1,6 @@
-import { validateBook } from "./validate.js";
 import mongoose from "mongoose";
 import Author from "./models/Author.js";
 import Book from "./models/Book.js";
-import {
-  addBook,
-  getAllBooks,
-  getBookById,
-  updateBook,
-  patchBook,
-  deleteBook,
-  getStats
-} from "./booksStore.js";
-
 import express from "express";
 import cors from "cors";
 
