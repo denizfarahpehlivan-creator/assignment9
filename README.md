@@ -1,511 +1,247 @@
-﻿# Assignment 9 â€“ Book Management API
+# Assignment 10 — Reading List
 
-## Project Overview
+This project extends Assignment 9 with persistent storage in MongoDB. Express 5 and Mongoose manage books and authors, and the React client supports book editing, reading status, ratings, tags, author management, filtering, sorting, pagination, and collection statistics.
 
-This project is a Book Management application developed using **Node.js, Express, React, and Vite**.
+## Setup
 
-The backend provides a REST API for managing books. The frontend communicates with the API and allows users to add, edit, search, filter, sort, rate, and delete books.
+Use Node.js LTS, npm, and Docker with Compose. In the repository root, start MongoDB:
 
-The application also provides statistics about the book collection.
+```powershell
+docker compose up -d
+docker compose exec mongo mongosh --quiet --eval "db.runCommand({ ping: 1 })"
+```
 
-## Technologies
+In a server terminal:
 
-- Node.js
-- Express
-- React
-- Vite
-- JavaScript
-- CSS
-- CORS
+```powershell
+cd server
+npm.cmd ci
+Copy-Item .env.example .env
+npm.cmd run seed
+npm.cmd start
+```
+
+Copy the example only on first setup, or if you intend to replace your local settings. The seed command replaces the contents of the configured database's books and authors collections with four authors and eight sample books. For server development with automatic restart, use `npm.cmd run dev`.
+
+In a second terminal starting from the repository root:
+
+```powershell
+cd client
+npm.cmd ci
+npm.cmd run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173). The client uses the default API URL below. To override it, set `VITE_API_URL` in `client/.env.local` and restart Vite. On other operating systems use `npm` in place of `npm.cmd`.
+
+| File | Setting | Local value |
+|---|---|---|
+| `server/.env` | `PORT` | `3000` |
+| `server/.env` | `CLIENT_ORIGIN` | `http://localhost:5173` |
+| `server/.env` | `MONGODB_URI` | `mongodb://127.0.0.1:27017/readinglist` |
+| `client/.env.local` | `VITE_API_URL` | `http://localhost:3000/api` |
+
+The server connects to MongoDB and waits for the model indexes before starting Express. Compose uses `mongo:8`, binds port 27017 to localhost, and mounts the named `mongo-data` volume at `/data/db`.
 
 ## Project Structure
 
 ```text
 assignment9/
-â”‚
-â”œâ”€â”€ server/
-â”‚   â”œâ”€â”€ server.js
-â”‚   â”œâ”€â”€ booksStore.js
-â”‚   â”œâ”€â”€ validate.js
-â”‚   â””â”€â”€ .env.example
-â”‚
-â”œâ”€â”€ client/
-â”‚   â”œâ”€â”€ src/
-â”‚   â”‚   â”œâ”€â”€ api/
-â”‚   â”‚   â”‚   â””â”€â”€ books.js
-â”‚   â”‚   â”œâ”€â”€ App.jsx
-â”‚   â”‚   â”œâ”€â”€ App.css
-â”‚   â”‚   â””â”€â”€ main.jsx
-â”‚   â”œâ”€â”€ .env.example
-â”‚   â””â”€â”€ package.json
-â”‚
-â””â”€â”€ README.md
+├── compose.yaml
+├── README.md
+├── server/
+│   ├── .env.example
+│   ├── package.json
+│   ├── package-lock.json
+│   ├── server.js
+│   ├── seed.js
+│   └── models/
+│       ├── Author.js
+│       ├── Book.js
+│       └── toJSON.js
+└── client/
+    ├── .env.example
+    ├── index.html
+    ├── package.json
+    ├── package-lock.json
+    ├── vite.config.js
+    └── src/
+        ├── main.jsx
+        ├── App.jsx
+        ├── App.css
+        ├── index.css
+        ├── api/
+        │   ├── authors.js
+        │   ├── books.js
+        │   └── request.js
+        └── components/
+            └── AuthorManager.jsx
 ```
 
-## Installation and Running
+| Path | Purpose |
+|---|---|
+| `compose.yaml` | MongoDB service and data volume |
+| `server/server.js` | Express startup, routes, CORS, and error handling |
+| `server/models/Author.js`, `server/models/Book.js` | Schemas, validation, references, and indexes |
+| `server/models/toJSON.js` | Shared JSON transformation |
+| `server/seed.js` | Repeatable sample data setup |
+| `client/src/App.jsx` | Reading list, book form, filters, and page controls |
+| `client/src/components/AuthorManager.jsx` | Author creation and deletion |
+| `client/src/api/` | Book and author requests and the shared request helper |
 
-### 1. Backend
+## API
 
-Open a terminal:
-
-```bash
-cd server
-npm install
-npm run dev
-```
-
-The backend runs at:
-
-`http://localhost:3000`
-
-### 2. Frontend
-
-Open another terminal:
-
-```bash
-cd client
-npm install
-npm run dev
-```
-
-The frontend runs at:
-
-`http://localhost:5173`
-
-### 3. Environment Variables
-
-The backend environment example (`server/.env.example`):
-
-```env
-PORT=3000
-CLIENT_ORIGIN=http://localhost:5173
-```
-
-The frontend environment example (`client/.env.example`):
-
-```env
-VITE_API_URL=http://localhost:3000/api
-```
-
-These are example files. To use custom environment variables, configure them in the terminal before starting the corresponding application.
-
-## API Endpoints
-
-| Method | Endpoint | Description |
+| Method | Path | Behavior |
 |---|---|---|
-| GET | `/api/hello` | Welcome message |
-| GET | `/api/books` | List books |
-| GET | `/api/books/:id` | Get one book |
-| POST | `/api/books` | Create a book |
-| PUT | `/api/books/:id` | Replace a book |
-| PATCH | `/api/books/:id` | Update selected fields |
-| DELETE | `/api/books/:id` | Delete a book |
-| GET | `/api/stats` | Get book statistics |
+| GET | `/api/authors` | List authors by name |
+| GET, PATCH, DELETE | `/api/authors/:id` | Read, update, or delete an author. Deletion returns 409 when books reference the author. |
+| POST | `/api/authors` | Create an author |
+| GET | `/api/books` | List books with populated authors and an `X-Total-Count` header |
+| GET, PUT, PATCH, DELETE | `/api/books/:id` | Read, replace, partially update, or delete a book |
+| POST | `/api/books` | Create a book and return its `Location` |
+| GET | `/api/stats` | Count all, read, and unread books and summarize ratings and genres |
 
-### Query Parameters
+The list accepts `genre`, `read`, `author`, `tag`, `q`, `sort`, `order`, `page`, and `limit`. Search matches the title case-insensitively and treats regex metacharacters as literal text. Sorting supports `title`, `year`, `rating`, and `createdAt`. The API defaults to 10 items per page and the React client requests 5. Null ratings appear first in ascending order and last in descending order because MongoDB sorts null before numbers.
 
-The books endpoint supports:
+## HTTP test evidence
 
-- `genre`: Filter by genre.
-- `read`: Filter by reading status.
-- `q`: Search by title or author.
-- `year`: Filter by publication year.
-- `minYear` and `maxYear`: Filter by a year range.
-- `sort`: Sort by title, year, or rating.
-- `order`: Sort ascending or descending.
-- `page` and `limit`: Pagination.
+These PowerShell commands were tested against the development API on port 3001. The responses below are from the recorded test session. IDs and timestamps reflect that session and can change after running the seed.
 
-Example:
-
-```bash
-curl "http://localhost:3000/api/books?genre=fantasy&read=true"
-```
-
-## Frontend Features
-
-- Display all books.
-- Add new books.
-- Edit existing books.
-- Toggle reading status.
-- Rate books.
-- Delete books.
-- Search books by title or author.
-- Filter by genre and reading status.
-- Sort books.
-- Display collection statistics.
-- Display books grouped by genre.
-- Show API errors to the user.
-
-## HTTP Testing
-
-The following commands can be used to test the API. Run them in PowerShell using `curl.exe`.
-
-### 1. GET all books with multiple query parameters
+### 1. Filtered list
 
 ```powershell
-curl.exe -i "http://localhost:3000/api/books?genre=fantasy&read=true"
+curl.exe --include "http://localhost:3001/api/books?author=6b0aa9bd0c0d48ea17107636&sort=title&limit=1&page=1"
 ```
 
-Expected status: `200 OK`
-
-### 2. GET one book
-
-```powershell
-curl.exe -i http://localhost:3000/api/books/1
-```
-
-Expected status: `200 OK`
-
-### 3. POST â€“ Create a book
-
-```powershell
-$body = @{
-    title = "Test Book"
-    author = "Test Author"
-    year = 2020
-    genre = "fiction"
-    read = $true
-    rating = 5
-} | ConvertTo-Json
-
-curl.exe -i -X POST http://localhost:3000/api/books `
-  -H "Content-Type: application/json" `
-  -d $body
-```
-
-Expected status: `201 Created`
-
-### 4. POST â€“ Invalid body
-
-```powershell
-curl.exe -i -X POST http://localhost:3000/api/books `
-  -H "Content-Type: application/json" `
-  -d '{"title":"","author":"Test","year":2020,"genre":"fiction"}'
-```
-
-Expected status: `400 Bad Request`
-
-### 5. GET â€“ Repeated query parameter
-
-```powershell
-curl.exe -i "http://localhost:3000/api/books?genre=fantasy&genre=science"
-```
-
-Expected status: `400 Bad Request`
-
-### 6. GET â€“ Missing book
-
-```powershell
-curl.exe -i http://localhost:3000/api/books/9999
-```
-
-Expected status: `404 Not Found`
-
-### 7. POST â€“ Duplicate book
-
-Send the same POST request twice using the same title and author.
-
-Expected status for the duplicate: `409 Conflict`.
-
-### 8. PUT and PATCH
-
-PUT replaces the complete book data:
-
-```powershell
-$putBody = @{
-    title = "Updated Test Book"
-    author = "Test Author"
-    year = 2021
-    genre = "fiction"
-    read = $true
-    rating = 4
-} | ConvertTo-Json
-
-curl.exe -i -X PUT http://localhost:3000/api/books/1 `
-  -H "Content-Type: application/json" `
-  -d $putBody
-```
-
-PATCH updates only selected fields:
-
-```powershell
-curl.exe -i -X PATCH http://localhost:3000/api/books/1 `
-  -H "Content-Type: application/json" `
-  -d '{"read":true,"rating":5}'
-```
-
-Expected status: `200 OK` for successful updates.
-
-### 9. DELETE
-
-```powershell
-curl.exe -i -X DELETE http://localhost:3000/api/books/1
-```
-
-Expected status: `204 No Content`.
-
-Repeat the request:
-
-```powershell
-curl.exe -i -X DELETE http://localhost:3000/api/books/1
-```
-
-Expected status: `404 Not Found`.
-
-### 10. Statistics
-
-```powershell
-curl.exe -i http://localhost:3000/api/stats
-```
-
-Run this before and after adding, updating, or deleting a book to observe how the statistics change.
-
-## CORS Preflight Test
-
-The following OPTIONS request was executed successfully:
-
-```powershell
-curl.exe -i -X OPTIONS http://localhost:3000/api/books `
-  -H "Origin: http://localhost:5173" `
-  -H "Access-Control-Request-Method: POST" `
-  -H "Access-Control-Request-Headers: content-type"
-```
-
-Observed response:
-
-```text
-HTTP/1.1 204 No Content
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
-Access-Control-Allow-Methods: GET,POST,PUT,PATCH,DELETE
-Access-Control-Allow-Headers: Content-Type
-Content-Length: 0
+Access-Control-Expose-Headers: X-Total-Count
+X-Total-Count: 2
+Content-Type: application/json; charset=utf-8
+Content-Length: 259
+ETag: W/"103-lcFzW7U91uN0Hd0ShT51I0i7lVo"
+Date: Sat, 28 Nov 2026 13:08:05 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+[{"title":"Emma","author":{"name":"Jane Austen","id":"6b0aa9bd0c0d48ea17107636"},"year":1815,"genre":"fiction","read":false,"rating":null,"tags":[],"createdAt":"2026-11-28T10:15:25.133Z","updatedAt":"2026-11-28T10:15:25.133Z","id":"6b0aa9bd0c0d48ea1710763b"}]
 ```
 
-The response confirms that the preflight request from the configured frontend origin was accepted.
+### 2. Book with populated author
 
-In the browser Network tab, an OPTIONS request can be inspected before a cross-origin request. Its response headers show the allowed origin, methods, and headers.
-
-## Reasoning Questions
-
-### 1. Why is the book ID a route parameter while genre and sort are query parameters?
-
-The ID identifies one specific book, so it belongs in the route path. Genre and sort are optional ways to filter or organize a collection, so query parameters are more appropriate. If the ID were placed in the query string, the endpoint would be less clear about which resource it addresses.
-
-### 2. What happens if express.json() is moved below the routes?
-
-I moved express.json() below the routes and tested a POST request. The request returned 400 Bad Request with the error "Book data must be an object". This happened because req.body was not parsed before the route handler tried to validate it.
-
-### 3. Why is return important before an early error response?
-
-I removed return before the 404 response and tested an unknown route. The response was still 404 Not Found with the same JSON error. In this implementation, removing return did not change the result because no further normal middleware is called after the response.
-
-### 4. What is the difference between PUT and PATCH?
-
-PUT replaces the complete resource using the submitted data. PATCH changes only the fields included in the request. PATCH is useful for small updates, such as changing a reading status or rating, while PUT is appropriate when replacing the full book information.
-
-### 5. What happens if CLIENT_ORIGIN is incorrect?
-
-I started the server with CLIENT_ORIGIN set to http://localhost:9999 while the frontend was running at http://localhost:5173. The browser console reported a CORS error because the allowed origin did not match. The server still returned 200 OK, and curl also received 200 OK because curl does not enforce browser CORS restrictions. No server-side error was needed for this browser restriction to occur.
-
-### 6. Why does the server validate data if the client already validates it?
-
-Client-side validation improves the user experience, but it cannot be trusted as a security or data-integrity boundary. Requests can be sent directly to the API without using the frontend. Server-side validation protects the data regardless of the client.
-
-### 7. What happens to the data after restarting the server?
-
-The current book data is stored in memory in `booksStore.js`. Restarting the server resets the collection to the initial seed data. Persistent storage, such as a database or file-based storage, would be needed to retain changes after restarting.
-
-## Self-Study Notes
-
-### URLSearchParams
-
-URLSearchParams provides a convenient way to create and manage URL query parameters. It helps build search and filtering URLs without manually concatenating query strings.
-
-### localeCompare()
-
-The `localeCompare()` method compares strings according to language-sensitive sorting rules. It is useful for sorting book titles alphabetically.
-
-### Vite import.meta.env
-
-Vite provides environment variables through `import.meta.env`. Variables exposed to frontend code must use the `VITE_` prefix.
-
-### Express 5 and HTTP 204
-
-HTTP status 204 means that the request succeeded but there is no response body. It is appropriate for successful DELETE requests.
-
-### AbortController
-
-AbortController allows a fetch request to be cancelled. It is useful when a component unmounts or a newer search request makes an older request unnecessary. An aborted request can be recognized using the `AbortError` name.
-
-## Data Storage Limitation
-
-The current implementation uses in-memory storage. Books added or changed during a session are not permanently saved and return to their seed state after the backend restarts.
-
-## Build Verification
-
-The frontend production build was tested successfully with:
-
-```bash
-cd client
-npm run build
+```powershell
+curl.exe --include "http://localhost:3001/api/books/6b0aa9bd0c0d48ea1710763a"
 ```
 
-The Vite build completed successfully.
-
-## Challenges Faced
-
-During development, several challenges were encountered:
-
-- Handling JSON request bodies correctly in PowerShell while testing the API with curl.exe.
-- Implementing server-side validation for invalid and repeated query parameters.
-- Handling duplicate books and returning appropriate HTTP status codes.
-- Configuring CORS so that the React frontend can communicate with the Express backend.
-- Understanding the difference between PUT and PATCH when updating book information.
-- Working with in-memory storage and understanding why data resets after restarting the server.
-
-These challenges helped improve understanding of REST API design, HTTP status codes, middleware, validation, and frontend-backend communication.
-## Verified HTTP Test Results
-
-All tests below were performed using curl.exe.
-
-| Test | Expected Status | Actual Result |
-|---|---:|---|
-| GET books with filters | 200 | Passed |
-| GET book by ID | 200 | Passed |
-| POST new book | 201 | Passed |
-| POST duplicate book | 409 | Passed |
-| POST invalid body | 400 | Passed |
-| Repeated genre query | 400 | Passed |
-| GET missing book | 404 | Passed |
-| PUT book | 200 | Passed |
-| PATCH book | 200 | Passed |
-| DELETE book | 204 | Passed |
-| DELETE same book again | 404 | Passed |
-| GET statistics before and after creation | 200 | Passed |
-
-### POST Creation Response
-
-HTTP/1.1 201 Created
-Location: /api/books/8
-
-### Duplicate POST Response
-
-{"error":"A book with this title and author already exists."}
-
-### Repeated Query Response
-
-{"error":"Invalid genre"}
-
-### Statistics Before Creation
-
-{"total":7,"read":4,"unread":3,"averageRating":4.5}
-
-### Statistics After Creation
-
-{"total":8,"read":5,"unread":3,"averageRating":4.6}
-
-## Actual curl --include Test Outputs
-
-### 1. Statistics before changes
-```text
+```http
 HTTP/1.1 200 OK
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
 Content-Type: application/json; charset=utf-8
-Content-Length: 111
-ETag: W/"6f-dX87XUq7Hc1nXP7Rw8cjdc4006c"
-Date: Tue, 24 Nov 2026 22:06:52 GMT
+Content-Length: 287
+ETag: W/"11f-2N9uBvjopiokpyi1FDwImfqLwsU"
+Date: Sat, 28 Nov 2026 11:42:28 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"total":7,"read":4,"unread":3,"averageRating":4.5,"byGenre":{"fiction":1,"science":3,"fantasy":2,"history":1}}
+{"title":"Pride and Prejudice","author":{"name":"Jane Austen","id":"6b0aa9bd0c0d48ea17107636"},"year":1813,"genre":"fiction","read":true,"rating":5,"tags":["classic","romance"],"createdAt":"2026-11-28T10:15:25.132Z","updatedAt":"2026-11-28T10:15:25.132Z","id":"6b0aa9bd0c0d48ea1710763a"}
 ```
 
-### 2. List with two query parameters
-```text
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 307
-ETag: W/"133-TnitpctaqNKbyVMfv4SiC0tiQf4"
-Date: Tue, 24 Nov 2026 22:06:52 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
+### 3. Create a book
 
-{"page":1,"limit":50,"totalBooks":2,"totalPages":1,"books":[{"id":3,"title":"The Hobbit","author":"J.R.R. Tolkien","year":1937,"genre":"fantasy","read":true,"rating":4},{"id":5,"title":"Harry Potter and the Philosopher's Stone","author":"J.K. Rowling","year":1997,"genre":"fantasy","read":true,"rating":5}]}
+```powershell
+'{"title":"Persuasion","author":"6b0aa9bd0c0d48ea17107636","year":1817,"genre":"fiction"}' | curl.exe --include -H "Content-Type: application/json" --data-binary '@-' "http://localhost:3001/api/books"
 ```
 
-### 3. Get one book
-```text
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 101
-ETag: W/"65-QU13BNyl+mmsd8jg7Z1/OfVNr5o"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"id":1,"title":"1984","author":"George Orwell","year":1949,"genre":"fiction","read":true,"rating":5}
-```
-
-### 4. Create book (201 and Location)
-```text
+```http
 HTTP/1.1 201 Created
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
-Location: /api/books/8
+Location: /api/books/6b0abfa3e605d329be2c2a52
 Content-Type: application/json; charset=utf-8
-Content-Length: 129
-ETag: W/"81-zvMzy63i2mRjzjS074ZmjliFh9E"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
+Content-Length: 263
+ETag: W/"107-xpFe/DGDakfTM8DCErjDUuzn4vg"
+Date: Sat, 28 Nov 2026 11:48:51 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"id":8,"title":"README Evidence 20261125010653","author":"Evidence Author","year":2022,"genre":"science","read":true,"rating":4}
+{"title":"Persuasion","author":{"name":"Jane Austen","id":"6b0aa9bd0c0d48ea17107636"},"year":1817,"genre":"fiction","read":false,"rating":null,"tags":[],"createdAt":"2026-11-28T11:48:51.846Z","updatedAt":"2026-11-28T11:48:51.846Z","id":"6b0abfa3e605d329be2c2a52"}
 ```
 
-### 5. Invalid body (400)
-```text
+### 4. Invalid body
+
+```powershell
+'{"title":"Pride and Prejudice","author":"6b0aa9bd0c0d48ea17107636"}' | curl.exe --include -X PUT -H "Content-Type: application/json" --data-binary '@-' "http://localhost:3001/api/books/6b0aa9bd0c0d48ea1710763a"
+```
+
+```http
 HTTP/1.1 400 Bad Request
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
 Content-Type: application/json; charset=utf-8
-Content-Length: 54
-ETag: W/"36-2Rygc0uaNi6iZpfSVzMK4FGxgrE"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
+Content-Length: 68
+ETag: W/"44-eOqNIbhYXYnnYC5cD7QhQ89X74"
+Date: Sat, 28 Nov 2026 12:50:24 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"Title must be between 1 and 100 characters"}
+{"error":"Validation failed","details":["Path `year` is required."]}
 ```
 
-### 6. Repeated query parameter (400)
-```text
+### 5. Rating an unread book
+
+```powershell
+'{"title":"Test Book","author":"6b0aa9bd0c0d48ea17107636","year":2020,"read":false,"rating":5}' | curl.exe --include -H "Content-Type: application/json" --data-binary '@-' "http://localhost:3001/api/books"
+```
+
+```http
 HTTP/1.1 400 Bad Request
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
 Content-Type: application/json; charset=utf-8
-Content-Length: 25
-ETag: W/"19-mQYhBchq2WNfsGsbZVHDgV5XLd8"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
+Content-Length: 106
+ETag: W/"6a-/vZRfubZo+IvT2hFfyqhru7YZi4"
+Date: Sat, 28 Nov 2026 11:48:51 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"Invalid genre"}
+{"error":"Validation failed","details":["Rating must be an integer and can only be set for a read book."]}
 ```
 
-### 7. Missing book (404)
-```text
+### 6. Malformed ID
+
+```powershell
+curl.exe --include "http://localhost:3001/api/books/abc"
+```
+
+```http
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Content-Type: application/json; charset=utf-8
+Content-Length: 27
+ETag: W/"1b-b8Y5Y6vo6qbQane07iHn5KJzZdY"
+Date: Sat, 28 Nov 2026 11:42:29 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Invalid book ID"}
+```
+
+### 7. Well-formed ID with no matching book
+
+```powershell
+curl.exe --include "http://localhost:3001/api/books/000000000000000000000000"
+```
+
+```http
 HTTP/1.1 404 Not Found
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
@@ -513,91 +249,100 @@ Vary: Origin
 Content-Type: application/json; charset=utf-8
 Content-Length: 26
 ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
+Date: Sat, 28 Nov 2026 11:42:29 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
 {"error":"Book not found"}
 ```
 
-### 8. Duplicate book (409)
-```text
+### 8. Missing author reference
+
+```powershell
+'{"title":"Test Book","author":"000000000000000000000000","year":2020}' | curl.exe --include -H "Content-Type: application/json" --data-binary '@-' "http://localhost:3001/api/books"
+```
+
+```http
+HTTP/1.1 400 Bad Request
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Content-Type: application/json; charset=utf-8
+Content-Length: 33
+ETag: W/"21-jqjIm7gflH5qz/cWGbdYXRXiACw"
+Date: Sat, 28 Nov 2026 11:48:52 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"error":"Author does not exist"}
+```
+
+### 9. Duplicate title for the same author
+
+```powershell
+'{"title":"PERSUASION","author":"6b0aa9bd0c0d48ea17107636","year":1817,"genre":"fiction"}' | curl.exe --include -H "Content-Type: application/json" --data-binary '@-' "http://localhost:3001/api/books"
+```
+
+```http
 HTTP/1.1 409 Conflict
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
 Content-Type: application/json; charset=utf-8
-Content-Length: 61
-ETag: W/"3d-GBnKybuWIP+OinY/nj2iyiSjGGI"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
+Content-Length: 60
+ETag: W/"3c-YJy0XpDp5agPe/8cl8QkvyagI8A"
+Date: Sat, 28 Nov 2026 11:48:51 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"error":"A book with this title and author already exists."}
+{"error":"A book with this title and author already exists"}
 ```
 
-### 9. PUT complete replacement (200)
-```text
-HTTP/1.1 200 OK
+### 10. Delete an author who has books
+
+```powershell
+curl.exe --include -X DELETE "http://localhost:3001/api/authors/6b0aa9bd0c0d48ea17107636"
+```
+
+```http
+HTTP/1.1 409 Conflict
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
 Content-Type: application/json; charset=utf-8
-Content-Length: 129
-ETag: W/"81-qtM9Mf+6vg+nhqwaeP/eMhbt7NQ"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
+Content-Length: 49
+ETag: W/"31-FpMRCQXCtdZb55WYkRs0W17wb+o"
+Date: Sat, 28 Nov 2026 11:32:48 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
-{"id":8,"title":"README Evidence 20261125010653","author":"Evidence Author","year":2023,"genre":"science","read":true,"rating":4}
+{"error":"Cannot delete an author who has books"}
 ```
 
-### 10. PATCH selected fields (200)
-```text
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 129
-ETag: W/"81-7jLyMRaSRAvbNi6MjCbtaz24USQ"
-Date: Tue, 24 Nov 2026 22:06:53 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
+### 11. Delete a book
 
-{"id":8,"title":"README Evidence 20261125010653","author":"Evidence Author","year":2023,"genre":"science","read":true,"rating":5}
+```powershell
+curl.exe --include -X DELETE "http://localhost:3001/api/books/6b0abfa3e605d329be2c2a52"
 ```
 
-### 11. Statistics after changes
-```text
-HTTP/1.1 200 OK
-X-Powered-By: Express
-Access-Control-Allow-Origin: http://localhost:5173
-Vary: Origin
-Content-Type: application/json; charset=utf-8
-Content-Length: 111
-ETag: W/"6f-DmYuQSYZaeGgwnJB0JyhVFH+5AI"
-Date: Tue, 24 Nov 2026 22:06:54 GMT
-Connection: keep-alive
-Keep-Alive: timeout=5
-
-{"total":8,"read":5,"unread":3,"averageRating":4.6,"byGenre":{"fiction":1,"science":4,"fantasy":2,"history":1}}
-```
-
-### 12. Delete book (204)
-```text
+```http
 HTTP/1.1 204 No Content
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
 Vary: Origin
-Date: Tue, 24 Nov 2026 22:06:54 GMT
+Date: Sat, 28 Nov 2026 11:58:33 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
 ```
 
-### 13. Repeat delete (404)
-```text
+### 12. Repeat the same delete
+
+```powershell
+curl.exe --include -X DELETE "http://localhost:3001/api/books/6b0abfa3e605d329be2c2a52"
+```
+
+```http
 HTTP/1.1 404 Not Found
 X-Powered-By: Express
 Access-Control-Allow-Origin: http://localhost:5173
@@ -605,9 +350,154 @@ Vary: Origin
 Content-Type: application/json; charset=utf-8
 Content-Length: 26
 ETag: W/"1a-9K7Ys+5Z9m3qczPTmMk82VGBL7g"
-Date: Tue, 24 Nov 2026 22:06:54 GMT
+Date: Sat, 28 Nov 2026 11:58:33 GMT
 Connection: keep-alive
 Keep-Alive: timeout=5
 
 {"error":"Book not found"}
 ```
+
+### 13. Statistics before marking Emma as read
+
+```powershell
+curl.exe --include "http://localhost:3001/api/stats"
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 109
+ETag: W/"6d-a5G1wEsdiY2CZAow36cJWByMjl0"
+Date: Sat, 28 Nov 2026 13:26:01 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":8,"read":2,"unread":6,"averageRating":4.5,"byGenre":{"other":1,"fiction":3,"fantasy":2,"science":2}}
+```
+
+### 14. Statistics after marking Emma as read
+
+Between the two measurements:
+
+```powershell
+'{"read":true}' | curl.exe --include -X PATCH -H "Content-Type: application/json" --data-binary '@-' "http://localhost:3001/api/books/6b0aa9bd0c0d48ea1710763b"
+```
+
+```powershell
+curl.exe --include "http://localhost:3001/api/stats"
+```
+
+```http
+HTTP/1.1 200 OK
+X-Powered-By: Express
+Access-Control-Allow-Origin: http://localhost:5173
+Vary: Origin
+Access-Control-Expose-Headers: X-Total-Count
+Content-Type: application/json; charset=utf-8
+Content-Length: 109
+ETag: W/"6d-qfsNOvThDtbeKNru79oyr2y57rc"
+Date: Sat, 28 Nov 2026 13:26:17 GMT
+Connection: keep-alive
+Keep-Alive: timeout=5
+
+{"total":8,"read":3,"unread":5,"averageRating":4.5,"byGenre":{"other":1,"fiction":3,"fantasy":2,"science":2}}
+```
+
+## MongoDB evidence
+
+From the repository root:
+
+```powershell
+docker compose exec mongo mongosh readinglist --quiet --eval "printjson(db.authors.findOne()); printjson(db.books.findOne()); printjson(db.books.getIndexes())"
+```
+
+`db.authors.findOne()` returned:
+
+```javascript
+{
+  _id: ObjectId('6b0aa9bd0c0d48ea17107636'),
+  name: 'Jane Austen',
+  born: 1775,
+  __v: 0,
+  createdAt: ISODate('2026-11-28T10:15:25.117Z'),
+  updatedAt: ISODate('2026-11-28T10:15:25.117Z')
+}
+```
+
+`db.books.findOne()` returned:
+
+```javascript
+{
+  _id: ObjectId('6b0aa9bd0c0d48ea1710763a'),
+  title: 'Pride and Prejudice',
+  author: ObjectId('6b0aa9bd0c0d48ea17107636'),
+  year: 1813,
+  genre: 'fiction',
+  read: true,
+  rating: 5,
+  tags: [ 'classic', 'romance' ],
+  __v: 0,
+  createdAt: ISODate('2026-11-28T10:15:25.132Z'),
+  updatedAt: ISODate('2026-11-28T10:15:25.132Z')
+}
+```
+
+The book stores the author's ObjectId. It matches Jane Austen's `_id`. Tags are stored as an array on the book document.
+
+`db.books.getIndexes()` returned:
+
+```javascript
+[
+  { v: 2, key: { _id: 1 }, name: '_id_' },
+  {
+    v: 2,
+    key: { title: 1, author: 1 },
+    name: 'title_1_author_1',
+    unique: true,
+    collation: {
+      locale: 'en',
+      caseLevel: false,
+      caseFirst: 'off',
+      strength: 2,
+      numericOrdering: false,
+      alternate: 'non-ignorable',
+      maxVariable: 'punct',
+      normalization: false,
+      backwards: false,
+      version: '57.1'
+    }
+  }
+]
+```
+
+The compound `title_1_author_1` index enforces uniqueness per author. Its collation ignores case when comparing titles.
+
+## Reasoning questions
+
+1.  **Persistence.** After restarting Express, the API still reported 8 books. After `docker compose down` followed by `docker compose up -d`, MongoDB also reported 8 books because the named `mongo-data` volume mounted at `/data/db` was preserved. After `docker compose down -v` and another `up -d`, the count was 0 because the test volume had been removed and I did not reseed.
+2. **Unique index.** I created `Persuasion` and got 201, then sent `PERSUASION` for the same author and got 409. The database reports a duplicate as `MongoServerError` with code `11000`, which the API translates into a 409 response. Mongoose's `unique` option declares an index. The database enforces the constraint when it writes the document.
+3. **Update validators.** With no options, `findByIdAndUpdate()` saved the future year 2036. With `runValidators: true`, an attempt to save 2037 returned a `ValidationError` for `year`, and the stored year stayed 2036. The book update routes load the document and call `save()` so validation checks the resulting `read` and `rating` values together.
+4. **Invalid vs. not found.** A malformed ID cannot be cast to an ObjectId by Mongoose and would cause a `CastError` if passed to the query. My API checks its format before querying and returns 400. If the format is valid and no book matches, `findById()` returns `null` and the API returns 404.
+5. **Embedding vs. referencing.** Tags are short, belong to one book, and normally get read or changed with that book, so I embedded them. Authors are shared and managed separately, so books store their IDs. If tags gained shared descriptions or global rename operations, I would consider giving them their own collection.
+6. **Referential integrity and populate.** In a separate test database, I bypassed the route's deletion check by deleting Jane Austen through the Mongoose model. Requesting *Pride and Prejudice* still returned `200 OK`, with `author: null`. When listing ten books, Mongoose fetches the books in one query and their authors in one batched query. The pagination count is a separate query.
+7. **Configuration.** My private connection string goes in `server/.env`. The committed `server/.env.example` contains the local example URI. A classmate can copy the example and edit `MONGODB_URI` locally or set it in the process environment without editing the application.
+
+## Self-study
+
+- I used collation strength 2 on the compound unique index so different capitalization of the same title still conflicts for the same author. [MongoDB collation](https://www.mongodb.com/docs/manual/reference/collation/)
+- I computed statistics in JavaScript after selecting only the relevant fields. For a larger dataset, a MongoDB aggregation using `$group` could compute the totals and averages on the server without sending every matching document to Express. [MongoDB grouping](https://www.mongodb.com/docs/manual/reference/operator/aggregation/group/)
+- I used `isObjectIdOrHexString()` for URL parameters because it accepts ObjectIds and 24-character hexadecimal strings. `isValidObjectId()` also accepts values that Mongoose can cast. [Mongoose API](https://mongoosejs.com/docs/api/mongoose.html)
+- Mongoose debug logging can show the book, author, and count queries separately. `lean()` returns plain objects and therefore skips the document JSON transform that this API uses to expose `id`. [Populate](https://mongoosejs.com/docs/populate.html) · [Lean](https://mongoosejs.com/docs/tutorials/lean.html) · [Mongoose API](https://mongoosejs.com/docs/api/mongoose.html)
+- `docker compose logs mongo` shows the database service logs, which can help diagnose startup and connection problems. [Docker Compose logs](https://docs.docker.com/reference/cli/docker/compose/logs/)
+- The unique constraint and update validator rules are documented separately. [Mongoose validation](https://mongoosejs.com/docs/validation.html)
+
+## Challenges and build
+
+An older Express process answered on port 3000 during development. Running the current server on 3001 and pointing the Vite client to that port made it possible to test the updated routes. Another issue was that React previously rendered the author as text. Once the API returned a populated author object, the book card had to render the author's `name` field.
+
+The Vite production build completed successfully with 21 modules transformed.
+
