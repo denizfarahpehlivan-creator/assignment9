@@ -59,7 +59,7 @@ function App() {
     try {
       setStats(await getStats());
     } catch (err) {
-      setError(err.message);
+      setError(err);
     }
   }
 
@@ -97,7 +97,7 @@ function App() {
         setBooks(data.books);
       } catch (err) {
         if (!controller.signal.aborted) {
-          setError(err.message);
+          setError(err);
         }
       } finally {
         if (!controller.signal.aborted) {
@@ -122,7 +122,7 @@ function App() {
         if (!controller.signal.aborted) setAuthors(data);
       })
       .catch((err) => {
-        if (!controller.signal.aborted) setError(err.message);
+        if (!controller.signal.aborted) setError(err);
       });
 
     return () => controller.abort();
@@ -214,7 +214,7 @@ function handleAuthorDeleted(id) {
       cancelEditing();
       await refreshData();
     } catch (err) {
-      setError(err.message);
+      setError(err);
     } finally {
       setSubmitting(false);
     }
@@ -232,7 +232,7 @@ function handleAuthorDeleted(id) {
       setEditingBook((current) => current?.id === book.id ? updatedBook : current);
       await refreshData();
     } catch (err) {
-      setError(err.message);
+      setError(err);
     }
   }
 
@@ -245,7 +245,7 @@ function handleAuthorDeleted(id) {
       setEditingBook((current) => current?.id === book.id ? updatedBook : current);
       await refreshData();
     } catch (err) {
-      setError(err.message);
+      setError(err);
     }
   }
 
@@ -262,7 +262,7 @@ function handleAuthorDeleted(id) {
 
       await refreshData();
     } catch (err) {
-      setError(err.message);
+      setError(err);
     }
   }
 
@@ -444,7 +444,19 @@ function handleAuthorDeleted(id) {
           </select>
         </div>
 
-        {error && <p className="error" role="alert">{error}</p>}
+        {error && (
+          <div className="error" role="alert">
+            <p>{error.message}</p>
+
+            {error.details?.length > 0 && (
+              <ul>
+                {error.details.map((detail, index) => (
+                  <li key={index}>{detail}</li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
         {loading && <p>Loading books...</p>}
 
         {!loading && !error && books.length === 0 && (
