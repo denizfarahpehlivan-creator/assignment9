@@ -288,82 +288,47 @@ app.put("/api/books/:id", asyncHandler(async (req, res) => {
 }));
 
 // PATCH /api/books/:id
-app.patch("/api/books/:id", asyncHandler(async (req, res) => {
-  const id = Number(req.params.id);
+app.patch("/api/books/:id", async (req, res) => {
+  const { id } = req.params;
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
     return res.status(400).json({ error: "Invalid book ID" });
   }
 
-  const allowedFields = [
-    "title",
-    "author",
-    "year",
-    "genre",
-    "read",
-    "rating"
-  ];
+  const body = req.body;
 
-  if (
-    !req.body ||
-    typeof req.body !== "object" ||
-    Array.isArray(req.body)
-  ) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) {
     return res.status(400).json({ error: "Request body must be an object" });
   }
 
-  // Ignore unknown fields
-  const changes = Object.fromEntries(
-    Object.entries(req.body).filter(([key]) => allowedFields.includes(key))
-  );
+  const book = await Book.findById(id);
 
-  if (Object.keys(changes).length === 0) {
-    return res.status(400).json({
-      error: "Provide at least one valid book field to update."
-    });
-  }
-
-  const existingBook = await getBookById(id);
-
-  if (!existingBook) {
+  if (!book) {
     return res.status(404).json({ error: "Book not found" });
   }
 
-  const mergedBook = {
-    ...existingBook,
-    ...changes
-  };
+  const fields = ["title", "author", "year", "genre", "read", "rating", "tags"];
 
-  const validation = validateBook(mergedBook);
-
-  if (validation.error) {
-    return res.status(400).json({ error: validation.error });
+  for (const field of fields) {
+    if (Object.hasOwn(body, field)) {
+      book[field] = body[field];
+    }
   }
 
-  const normalizedChanges = {
-    ...changes,
-    ...(changes.title !== undefined
-      ? { title: validation.value.title }
-      : {}),
-    ...(changes.author !== undefined
-      ? { author: validation.value.author }
-      : {})
-  };
+  await book.validate();
 
-  const result = await patchBook(id, normalizedChanges);
+  const authorExists = await Author.exists({ _id: book.author });
 
-  if (result?.error === "not_found") {
-    return res.status(404).json({ error: "Book not found" });
+  if (!authorExists) {
+    return res.status(400).json({ error: "Author does not exist" });
   }
 
-  if (result?.error === "duplicate") {
-    return res.status(409).json({
-      error: "A book with this title and author already exists."
-    });
-  }
+  await book.save();
+  await book.populate("author", "name");
 
-  return res.status(200).json(result.value);
-}));
+  return res.status(200).json(book);
+});
+
 // DELETE /api/books/:id
 app.delete("/api/books/:id", async (req, res) => {
   const { id } = req.params;
