@@ -220,21 +220,21 @@ app.get("/api/books", asyncHandler(async (req, res) => {
 }));
 
 // GET /api/books/:id
-app.get("/api/books/:id", asyncHandler(async (req, res) => {
-  const id = Number(req.params.id);
+app.get("/api/books/:id", async (req, res) => {
+  const { id } = req.params;
 
-  if (!Number.isInteger(id) || id <= 0) {
+  if (!mongoose.isObjectIdOrHexString(id)) {
     return res.status(400).json({ error: "Invalid book ID" });
   }
 
-  const book = await getBookById(id);
+  const book = await Book.findById(id).populate("author", "name");
 
   if (!book) {
     return res.status(404).json({ error: "Book not found" });
   }
 
   return res.status(200).json(book);
-}));
+});
 
 // POST /api/books
 app.post("/api/books", asyncHandler(async (req, res) => {
