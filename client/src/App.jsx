@@ -29,6 +29,7 @@ function App() {
   const [search, setSearch] = useState("");
   const [filterGenre, setFilterGenre] = useState("");
   const [filterRead, setFilterRead] = useState("");
+  const [filterAuthor, setFilterAuthor] = useState("");
   const [sort, setSort] = useState("title");
   const [sortDirection, setSortDirection] = useState("asc");
 
@@ -60,6 +61,7 @@ function App() {
         if (search.trim()) params.set("q", search.trim());
         if (filterGenre) params.set("genre", filterGenre);
         if (filterRead) params.set("read", filterRead);
+        if (filterAuthor) params.set("author", filterAuthor);
         if (sort) params.set("sort", sort);
     params.set("order", sortDirection);
 
@@ -174,6 +176,7 @@ function App() {
     if (search.trim()) params.set("q", search.trim());
     if (filterGenre) params.set("genre", filterGenre);
     if (filterRead) params.set("read", filterRead);
+    if (filterAuthor) params.set("author", filterAuthor);
     if (sort) params.set("sort", sort);
     params.set("order", sortDirection);
 
@@ -374,6 +377,19 @@ function App() {
             <option value="other">Other</option>
           </select>
 
+          <select
+            aria-label="Filter by author"
+            value={filterAuthor}
+            onChange={(event) => setFilterAuthor(event.target.value)}
+          >
+            <option value="">All authors</option>
+            {authors.map((author) => (
+              <option key={author.id} value={author.id}>
+                {author.name}
+              </option>
+            ))}
+          </select>
+          
           <select
             value={filterRead}
             onChange={(e) => setFilterRead(e.target.value)}
