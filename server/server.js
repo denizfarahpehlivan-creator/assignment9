@@ -423,6 +423,51 @@ app.post("/api/authors", async (req, res) => {
     .json(author);
 });
 
+app.patch("/api/authors/:id", async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid author ID" });
+  }
+
+  const author = await Author.findById(id);
+
+  if (!author) {
+    return res.status(404).json({ error: "Author not found" });
+  }
+
+  const { name, born } = req.body ?? {};
+
+  if (name !== undefined) author.name = name;
+  if (born !== undefined) author.born = born;
+
+  await author.save();
+  return res.status(200).json(author);
+});
+
+app.delete("/api/authors/:id", async (req, res) => {
+  const { id } = req.params;
+
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    return res.status(400).json({ error: "Invalid author ID" });
+  }
+
+  const author = await Author.findById(id);
+
+  if (!author) {
+    return res.status(404).json({ error: "Author not found" });
+  }
+
+  const hasBooks = await Book.exists({ author: author._id });
+
+  if (hasBooks) {
+    return res.status(409).json({ error: "Cannot delete an author who has books" });
+  }
+
+  await author.deleteOne();
+  return res.status(204).end();
+});
+
 // Unknown API routes
 app.use("/api", (req, res) => {
   return res.status(404).json({
